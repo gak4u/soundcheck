@@ -52,6 +52,8 @@ Existing tools are either expensive rack-mount boxes, Windows-only GUIs, or requ
 - **Live TUI dashboard** with latency sparkline, per-channel level meters, SNR readout
 - **Network transport testing** — built-in UDP echo server and SRT support via `srt-live-transmit`
 - **Simulated delay** mode for validating measurements without external hardware
+- **Pipeline testing** — `inject` embeds the test signal as a virtual audio source; `capture` detects it at the far end of any production chain (OBS, SRT, RTMP, WebRTC, etc.)
+- **Virtual audio device** — auto-creates a PipeWire/PulseAudio source on Linux; detects BlackHole/Loopback on macOS
 - **Reference signal generator** — log sweep + pink noise + stepped sine tones as a 24-bit WAV
 - **Cross-platform** — macOS (CoreAudio) and Linux (ALSA)
 
@@ -74,6 +76,10 @@ soundcheck live --simulate-delay-ms 25 --debug --seconds 10
 # Measure network round-trip via UDP
 soundcheck serve --listen 0.0.0.0:4010          # on the remote host
 soundcheck live --transport udp://REMOTE:4010    # on your machine
+
+# Test an entire production pipeline (OBS → RTMP → player)
+soundcheck inject                                # source: creates virtual audio device
+soundcheck capture --seconds 30                  # far end: detects pings, reports stats
 ```
 
 ## How it works
@@ -231,6 +237,59 @@ Options:
     --seconds <N>             Exit after N seconds (debug mode)
 ```
 
+### `soundcheck inject` + `soundcheck capture`
+
+**End-to-end pipeline testing.** Inject embeds the test signal into your production chain; capture detects it at the far end.
+
+```
+┌──────────────┐    ┌───────────┐    ┌─────────┐    ┌─────────────────┐
+│  soundcheck  │    │  OBS /    │    │  RTMP /  │    │  soundcheck     │
+│  inject      │───►│  vMix /   │───►│  SRT /   │───►│  capture        │
+│  (virtual    │    │  ffmpeg   │    │  HLS /   │    │  (detects pings │
+│   audio src) │    │           │    │  WebRTC  │    │   reports stats)│
+└──────────────┘    └───────────┘    └─────────┘    └─────────────────┘
+```
+
+**Source side:**
+```bash
+# Creates a virtual audio device (Linux) or uses a loopback driver (macOS).
+# Select "Soundcheck Test Signal" as audio input in OBS/vMix/ffmpeg.
+soundcheck inject
+
+# Or target a specific output device:
+soundcheck inject --device "BlackHole 2ch"
+```
+
+**Receiving side (can be a different machine):**
+```bash
+# Listens on the default input, detects sweep pings, reports stats.
+soundcheck capture --seconds 30
+
+# Example output:
+#   ping  interval_ms    jitter_ms    drift_ppm  peak_dBFS   rms_dBFS
+#   ---------------------------------------------------------------
+#      1            —            —            —      -12.3      -24.1
+#      2     2000.142            —            —      -12.1      -23.8
+#      3     1999.876            —            —      -12.2      -23.9
+#      4     2000.284        0.168       +71.00      -12.1      -24.0
+#
+#   captured 4 pings in 8.0s
+#     mean interval:  2000.101 ms (expected 2000.0 ms)
+#     jitter (1-sigma): 0.168 ms
+#     drift:          +50.33 ppm
+```
+
+**What capture measures (without clock sync):**
+- Ping arrival rate and detection reliability
+- Inter-ping interval stability (jitter)
+- Clock drift between source and destination
+- Signal level degradation through the chain
+- Whether the test signal survives encoding/transport/decoding
+
+**Virtual device support:**
+- **Linux**: automatically creates a PipeWire or PulseAudio virtual source
+- **macOS**: detects BlackHole, Loopback, or Soundflower (`brew install blackhole-2ch`)
+
 ### `soundcheck generate`
 
 Produces a reference WAV file for offline workflows:
@@ -335,13 +394,16 @@ cross build --release --target x86_64-unknown-linux-gnu
 ```
 src/
 ├── main.rs        CLI entry point (clap)
-├── live.rs        Real-time measurement engine + TUI (1200 lines)
+├── live.rs        Real-time measurement engine + TUI
 │                  • PingCycle generator
 │                  • CaptureRing / WallClockRing buffers
 │                  • FFT cross-correlation (xcorr_peak)
 │                  • Drift regression
 │                  • Transport setup (UDP / SRT)
 │                  • ratatui dashboard
+├── inject.rs      Virtual-device test signal injection
+├── capture.rs     Standalone receiver — ping detection + stats
+├── vdev.rs        Virtual audio device setup (PipeWire / PulseAudio / macOS)
 ├── transport.rs   UDP packet format + echo server + TransportPair
 ├── signal.rs      Reference signal generation (sweep, pink, tones)
 ├── devices.rs     cpal device enumeration
@@ -355,6 +417,7 @@ src/
 - **Sweep-based sync** — log chirps have excellent autocorrelation properties with high time-bandwidth product
 - **Wall-clock ring** — for network transports, a circular buffer indexed by `Instant::now()` lets the analysis see the true time-of-flight rather than just sample-count offsets
 - **No encoding for network tests** — raw f32 PCM over UDP/SRT avoids codec latency artifacts contaminating the measurement
+- **Inject/capture separation** — source and receiver are independent binaries (same executable, different subcommands) that work across machines without shared state
 
 ## Roadmap
 

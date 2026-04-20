@@ -5,11 +5,14 @@
 //! (UDP echo-server, SRT), and physical speaker-to-microphone chains.
 
 mod analyze;
+mod capture;
 mod devices;
+mod inject;
 mod live;
 mod record;
 mod signal;
 mod transport;
+mod vdev;
 mod wav;
 
 use anyhow::Result;
@@ -87,6 +90,43 @@ enum Cmd {
         transport: Option<String>,
     },
 
+    /// Inject test signal into a virtual audio device for pipeline testing.
+    /// Other apps (OBS, vMix, ffmpeg) select this device as their audio input.
+    Inject {
+        /// Output device name (default: auto-create virtual device, or use system default)
+        #[arg(long)]
+        device: Option<String>,
+        /// Sample rate
+        #[arg(long, default_value_t = 48_000)]
+        sample_rate: u32,
+        /// Ping period in seconds
+        #[arg(long, default_value_t = 2.0)]
+        ping_period: f32,
+        /// Output channels
+        #[arg(long, default_value_t = 2)]
+        channels: u16,
+    },
+
+    /// Capture and analyze test signal at the far end of a pipeline.
+    /// Detects sweep pings, measures arrival interval, jitter, drift, and levels.
+    Capture {
+        /// Input device name (substring match)
+        #[arg(long)]
+        input: Option<String>,
+        /// Sample rate
+        #[arg(long, default_value_t = 48_000)]
+        sample_rate: u32,
+        /// Expected ping period (must match inject side)
+        #[arg(long, default_value_t = 2.0)]
+        ping_period: f32,
+        /// Channel index to analyze (0-based)
+        #[arg(long, default_value_t = 0)]
+        channel: u16,
+        /// Stop after N seconds (0 = run forever)
+        #[arg(long, default_value_t = 0)]
+        seconds: u32,
+    },
+
     /// Run a UDP echo server that bounces audio packets back to the sender
     Serve {
         /// Address to listen on
@@ -126,6 +166,12 @@ fn main() -> Result<()> {
                 input, output_device, sample_rate, ping_period, source_channel, dest_channel,
                 debug, seconds, allow_same_channel, simulate_delay_ms, transport,
             })
+        }
+        Cmd::Inject { device, sample_rate, ping_period, channels } => {
+            inject::run(inject::InjectOpts { device, sample_rate, ping_period, channels })
+        }
+        Cmd::Capture { input, sample_rate, ping_period, channel, seconds } => {
+            capture::run(capture::CaptureOpts { input, sample_rate, ping_period, channel, seconds })
         }
         Cmd::Serve { listen } => transport::serve(&listen),
         Cmd::Analyze { reference, capture, source_channel, dest_channel, out_dir } => {
