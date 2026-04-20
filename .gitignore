@@ -1,0 +1,7 @@
+/target
+*.wav
+*.meta.json
+*.f32
+*.bin
+report/
+.DS_Store
