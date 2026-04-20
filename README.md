@@ -7,30 +7,31 @@ Soundcheck is a single-binary CLI tool that measures how audio changes as it tra
 It works by playing a carefully designed test signal, capturing what comes back, and using FFT-based cross-correlation to extract sample-accurate latency, clock drift, signal-to-noise ratio, and level metrics — all displayed live in a terminal dashboard.
 
 ```
-┌──────────────────────────────────────────────────────────────────────┐
-│ soundcheck — live                                                    │
-│ input:  Aggregate Device   2 ch @ 48000 Hz                          │
-│ output: USB Audio Interface   uptime  47s   pings 23                │
-├──────────────────────────────────────────────────────────────────────┤
-│  latency (last)            25.021 ms                                │
-│  latency (avg)             25.018 ms                                │
-│  latency (min/max)         24.979 / 25.062 ms                      │
-│  drift                       +0.12 ppm                              │
-│  active tone                 1000 Hz                                │
-│  ring overruns                  0                                    │
-│  SNR src / dst              68.2 / 41.7 dB                          │
-├──────────────────────────────────────────────────────────────────────┤
-│ ┌ source (ch loopback) ─────────────────────────────────────────┐   │
-│ │████████████████████░░░░░░ peak  -3.1 dBFS    rms -12.4 dBFS  │   │
-│ └───────────────────────────────────────────────────────────────┘   │
-│ ┌ destination (ch return) ──────────────────────────────────────┐   │
-│ │██████████████░░░░░░░░░░░░ peak  -8.3 dBFS    rms -18.1 dBFS  │   │
-│ └───────────────────────────────────────────────────────────────┘   │
-│ ┌ latency history (×0.01ms) ───────────────────────────────────┐   │
-│ │▂▂▃▂▂▃▂▂▂▃▂▂▃▂▂▂▃▂▂▃▂▂▂▃▂▂▃▂▂▂▃▂▂▃▂▂▂▃▂▂▃▂▂▂▃▂▂▃▂▂▂▃▂▂▃▂│   │
-│ └───────────────────────────────────────────────────────────────┘   │
-│ q quit                                                              │
-└──────────────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────┐
+│ soundcheck — live                                              │
+│ input:  Aggregate Device   2 ch @ 48000 Hz                     │
+│ output: USB Audio Interface   uptime  47s   pings 23           │
+├─ metrics ──────────────────────────────────────────────────────┤
+│  latency (last)          25.021 ms                             │
+│  latency (avg)           25.018 ms                             │
+│  latency (min/max)       24.979 / 25.062 ms                   │
+│  drift                     +0.12 ppm                           │
+│  active tone               1000 Hz                             │
+│  ring overruns                0                                │
+│  SNR src / dst            68.2 / 41.7 dB                       │
+├────────────────────────────────────────────────────────────────┤
+│ ┌ source (ch loopback) ────────────────────────────────────┐   │
+│ │███████████████████░░░░░ peak -3.1 dBFS  rms -12.4 dBFS  │   │
+│ └──────────────────────────────────────────────────────────┘   │
+│ ┌ destination (ch return) ─────────────────────────────────┐   │
+│ │█████████████░░░░░░░░░░░ peak -8.3 dBFS  rms -18.1 dBFS  │   │
+│ └──────────────────────────────────────────────────────────┘   │
+│ ┌ latency history (×0.01ms) ──────────────────────────────┐   │
+│ │▂▂▃▂▂▃▂▂▃▂▂▃▂▂▃▂▂▃▂▂▃▂▂▃▂▂▃▂▂▃▂▂▃▂▂▃▂▂▃▂▂▃▂▂▃▂▂▃▂▂▃▂ │   │
+│ └──────────────────────────────────────────────────────────┘   │
+├────────────────────────────────────────────────────────────────┤
+│ q quit                                                         │
+└────────────────────────────────────────────────────────────────┘
 ```
 
 ## Why this exists
