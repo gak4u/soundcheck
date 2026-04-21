@@ -174,24 +174,25 @@ fn run_analysis(
         "ping", "interval_ms", "jitter_ms", "drift_ppm", "peak_dBFS", "rms_dBFS");
     println!("{}", "-".repeat(72));
 
+    let mut last_analysis = Instant::now();
+    let analysis_interval = Duration::from_millis(200);
+
     loop {
         // Drain incoming audio into ring buffer.
-        let mut got_data = false;
         while let Ok(chunk) = rx.try_recv() {
             for &s in &chunk {
                 if ring.len() >= capacity { ring.pop_front(); }
                 ring.push_back(s);
             }
-            got_data = true;
         }
 
-        if !got_data {
-            std::thread::sleep(Duration::from_millis(10));
-            if max_seconds > 0 && started.elapsed().as_secs() >= max_seconds as u64 {
-                break;
-            }
+        // Throttle analysis to run every ~500ms.
+        if last_analysis.elapsed() < analysis_interval {
+            std::thread::sleep(Duration::from_millis(20));
+            if max_seconds > 0 && started.elapsed().as_secs() >= max_seconds as u64 { break; }
             continue;
         }
+        last_analysis = Instant::now();
 
         if ring.len() < search_len + template.len() { continue; }
 
@@ -200,13 +201,15 @@ fn run_analysis(
         let window: Vec<f32> = ring.range(window_start..).copied().collect();
         let (lag, quality) = xcorr_peak(template, &window, &mut planner);
 
-        if quality < 0.05 { continue; }
+        if quality < 0.02 { continue; }
 
         // Absolute position in the ring.
         let abs_pos = window_start + lag;
 
-        // Dedup: skip if we found the same peak.
-        if last_peak_pos.map(|p| abs_pos.abs_diff(p) < cycle_len / 2).unwrap_or(false) {
+        // Dedup: pings are expected ~cycle_len apart. Reject if too close to last.
+        // Use 80% of cycle_len as the minimum gap to handle jitter.
+        let min_gap = (cycle_len as f32 * 0.8) as usize;
+        if last_peak_pos.map(|p| abs_pos.abs_diff(p) < min_gap).unwrap_or(false) {
             continue;
         }
         last_peak_pos = Some(abs_pos);
